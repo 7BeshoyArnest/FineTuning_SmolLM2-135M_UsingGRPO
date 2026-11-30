@@ -17,7 +17,7 @@ RUN apt-get update && apt-get install -y \
     && rm -rf /var/lib/apt/lists/*
 
 # Copy requirements first (for Docker cache)
-COPY requirements.txt .
+COPY requirements-docker.txt .
 
 # Upgrade pip + install with wheels
 RUN pip install --upgrade pip setuptools wheel && \
