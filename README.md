@@ -1,288 +1,187 @@
-Fine-Tuning SmolLM2-135M Using GRPO
+# Fine-Tuning SmolLM-135M-Instruct with GRPO
 
-🚀 Fine-tuning a lightweight Large Language Model using Group Relative Policy Optimization (GRPO), LoRA, and deploying it with FastAPI & Streamlit
+Fine-tuning a small language model with Group Relative Policy Optimization (GRPO) and LoRA, then serving it with FastAPI and a Streamlit app.
 
-📌 Project Overview
+Live demo (Streamlit): https://7beshoyarnest-finetuning-smollm2-135m-u-streamlit-appapp-3zmsha.streamlit.app/
 
-This project demonstrates fine-tuning the SmolLM2-135M-Instruct model using GRPO (Group Relative Policy Optimization) from the trl library, combined with LoRA (Low-Rank Adaptation) for parameter-efficient training.
+## Project overview
 
-The fine-tuned model is deployed as:
+This project fine-tunes `HuggingFaceTB/SmolLM-135M-Instruct` with GRPO from the `trl` library, using LoRA for parameter-efficient training. The task is length-controlled summarization: the reward function pushes completions toward a target length.
 
-FastAPI backend for inference
+The training notebook follows the GRPO tutorial from the Hugging Face course (Ben Burtenshaw and Maxime Labonne). The deployment part (FastAPI backend, Streamlit app, Docker) is added on top.
 
-Streamlit web application for interactive usage
+The fine-tuned model is published on the Hugging Face Hub as `7beshoyarnest/fine_tuned_SmolGRPO-135M_using_GRPO`.
 
-Docker container for easy, all-in-one deployment (Streamlit + FastAPI)
+## Key concepts
 
-The project focuses on length-controlled text generation, where the reward function encourages outputs close to a target length.
+- GRPO: a reinforcement learning method that samples several completions per prompt and optimizes on their relative rewards.
+  
+- LoRA: trains small adapter matrices instead of all weights.
+  
+- TRL: provides the `GRPOTrainer`.
+  
+- FastAPI: inference API.
+  
+- Streamlit: web UI.
+  
+- Weights & Biases: experiment tracking.
 
-🔗 Live Demo (Streamlit App):
+## Project structure
 
-👉 https://7beshoyarnest-finetuning-smollm2-135m-u-streamlit-appapp-3zmsha.streamlit.app/
-
-🧠 Key Concepts Used
-
-GRPO (Group Relative Policy Optimization)
-
-A reinforcement learning method that compares multiple generated outputs per prompt and optimizes based on relative rewards.
-
-LoRA (Low-Rank Adaptation)
-
-Efficient fine-tuning by training only ~3.5% of the model parameters.
-
-TRL (Transformer Reinforcement Learning)
-
-Used to implement GRPO training.
-
-FastAPI
-
-Production-ready inference API.
-
-Streamlit
-
-Lightweight frontend for real-time interaction.
-
-Weights & Biases (W&B)
-
-Experiment tracking and training visualization.
-
-🏗️ Project Structure
-
+```
 FineTuning_SmolLM2-135M_UsingGRPO/
 
-│
+├── grpo_finetune.ipynb        # training notebook (GRPO + LoRA)
 
-├── grpo_finetune.ipynb        # Main training notebook (GRPO + LoRA)
+├── grpo_finetune.pdf          # PDF export of the notebook
 
-│
+├── api/main.py                # FastAPI inference backend
 
-├── api/
+├── streamlit_app/app.py       # Streamlit frontend
 
-│   └── main.py                # FastAPI inference backend
+├── training_metrics/          # reward and step-time plots
 
-│
-
-├── streamlit_app/
-
-│   └── app.py                 # Streamlit frontend application
-
-│
-
-├── training_metrics/          # Plots of reward curves & training stats
-
-│   ├── train_rewards_reward_len_mean.png
-
-│   ├── train_rewards_reward_len_std.png
-
-│   └── train_step_time.png
+├── streamlit_app.png          # app screenshot
 
 ├── Dockerfile
-
-├── .dockerignore
 
 ├── requirements.txt
 
 ├── requirements-docker.txt
 
-└── README.md
+└── URLs.txt
+```
 
-📊 Dataset
+## Dataset
 
-Dataset: mlabonne/smoltldr
+`mlabonne/smoltldr` (https://huggingface.co/datasets/mlabonne/smoltldr): prompts paired with short summaries.
 
-Structure: Prompt → Short Summary
+| Split | Samples |
 
-Splits:
+| --- | --- |
 
-Train: 2000 samples
+| Train | 2,000 |
 
-Validation: 200 samples
+| Validation | 200 |
 
-Test: 200 samples
+| Test | 200 |
 
-This dataset is designed for length-controlled summarization, making it ideal for GRPO experiments.
+Only the train split is used for GRPO training in the notebook.
 
-Source:
+## Model
 
-https://huggingface.co/datasets/mlabonne/smoltldr
+- Base model: `HuggingFaceTB/SmolLM-135M-Instruct` (https://huggingface.co/HuggingFaceTB/SmolLM-135M-Instruct)
+  
+- Method: LoRA + GRPO
+  
+- Trainable parameters: 4,884,480 of 139,399,488 (3.5%)
 
-🤖 Model
+## Training details
 
-Base Model: HuggingFaceTB/SmolLM2-135M-Instruct
+LoRA: `r=16`, `lora_alpha=32`, `target_modules="all-linear"`, task type `CAUSAL_LM`.
 
-Architecture: Causal Language Model
+Reward function. It rewards completions whose length in characters (not tokens) is close to 50:
 
-Fine-Tuning Method: LoRA + GRPO
-
-Trainable Parameters: ~4.88M (≈ 3.5%)
-
-Model source:
-
-https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct
-
-⚙️ Training Details
-
-LoRA Configuration
-
-r = 16
-
-lora_alpha = 32
-
-target_modules = "all-linear"
-
-Task type: CAUSAL_LM
-
-Reward Function
-
-The reward function encourages generations close to 50 tokens:
-
+```python
 def reward_len(completions, **kwargs):
-
     return [-abs(50 - len(completion)) for completion in completions]
+```
 
-GRPO Training Configuration
+GRPO configuration:
 
-Learning rate: 2e-5
+| Setting | Value |
 
-Batch size: 8
+| --- | --- |
 
-Gradient accumulation: 2
+| Learning rate | 2e-5 |
 
-Max prompt length: 512
+| Batch size per device | 8 |
 
-Max completion length: 96
+| Gradient accumulation steps | 2 |
 
-Number of generations per prompt: 8
+| Max prompt length | 512 |
 
-Epochs: 1
+| Max completion length | 96 |
 
-Mixed precision: bf16
+| Generations per prompt | 8 |
 
-Optimizer: AdamW
+| Epochs | 1 |
 
-Logging: Weights & Biases
+| Precision | bf16 |
 
-📈 Experiment Tracking
+| Optimizer | AdamW (`adamw_torch`) |
 
-Training runs are logged using Weights & Biases, including:
+| Logging | Weights & Biases |
 
-Reward distributions
+## Experiment tracking
 
-Loss curves
+Runs were logged to Weights & Biases (reward, loss and generation statistics): https://wandb.ai/beshoyarnest01-minia-university/GRPO
 
-Generation statistics
+Reward and step-time plots are in `training_metrics/`.
 
-GRPO profiling metrics
+## Benchmark result
 
-W&B Project:
-
-https://wandb.ai/beshoyarnest01-minia-university/GRPO
-
-
-## Benchmark Results
-
-Evaluated using [TPN Bench](https://bench.trueperformancenetwork.com/) and [lm-evaluation-harness](https://github.com/EleutherAI/lm-evaluation-harness).
+Evaluated with TPN Bench (https://bench.trueperformancenetwork.com/) and lm-evaluation-harness (https://github.com/EleutherAI/lm-evaluation-harness).
 
 | Benchmark | Metric | Score |
 
-|---|---|---:|
+| --- | --- | --- |
 
-| ARC-Challenge | Normalized Accuracy | 27.99% |
-
-**Evaluation Details:**
+| ARC-Challenge | Normalized accuracy | 27.99% |
 
 - Test samples: 1,172
   
 - Model revision: `9b01868`
   
-- Evaluation mode: Plain prompts
+- Mode: plain prompts, vLLM backend
   
-- Runtime backend: vLLM
-  
-- [View Full Benchmark Report](https://bench.trueperformancenetwork.com/orders/04250ff2-c3a8-4752-89e7-449944ebf542)
+- Full report: https://bench.trueperformancenetwork.com/orders/04250ff2-c3a8-4752-89e7-449944ebf542
 
-> **Note:**
+This score is for the fine-tuned model only. No base-model comparison was run, so it does not show whether GRPO helped or hurt. The reward in this project targets output length, not benchmark accuracy.
 
-> This is an initial evaluation result. A comparison
+## Run locally
 
-> against the original base model is needed to measure
+FastAPI backend:
 
-> the actual impact of GRPO fine-tuning.
-
-
-🚀 Deployment
-
-1️⃣ Using Docker (Recommended)
-
-The project can be run entirely using Docker—no need to manually install dependencies or run FastAPI/Streamlit separately.
-
-Build the Docker image:
-
-docker build -t grpo-smollm2 .
-
-Run the Docker container:
-
-docker run -p 8501:8501 --name grpo-smollm2-container grpo-smollm2
-
-
-2️⃣ FastAPI (Backend)
-
-The FastAPI service:
-
-Loads the fine-tuned model
-
-Exposes a REST endpoint for text generation
-
-Designed for easy integration with any frontend
-
-Run locally:
-
+```bash
+pip install -r requirements.txt
 uvicorn api.main:app --host 0.0.0.0 --port 8000
+```
 
-3️⃣ Streamlit (Frontend)
+`POST /generate` takes a JSON body with `prompt` (and optional `max_new_tokens`) and returns `generated_text`.
 
-The Streamlit app:
+Streamlit app:
 
-Provides a simple UI for prompt input
-
-Displays model responses in real time
-
-Communicates with the FastAPI backend
-
-Run locally:
-
+```bash
 streamlit run streamlit_app/app.py
+```
 
-🧪 Use Cases
+The Streamlit app starts the FastAPI backend inside its own process, so one command runs both.
 
-Length-controlled summarization
+Docker:
 
-RLHF / RLAIF research experiments
+```bash
+docker build -t grpo-smollm -f Dockerfile .
+docker run -p 8501:8501 --name grpo-smollm-container grpo-smollm
+```
 
-Lightweight LLM deployment demos
+## Use cases
 
-Educational projects for GRPO & TRL
+- Length-controlled summarization demos
+  
+- Learning GRPO and TRL on a small model
 
-🧑‍💻 Contributing
+## Limitations and next steps
 
-Contributions and issues are welcome!
+- The reward counts characters and only targets length; it does not measure summary quality.
+  
+- No before/after evaluation against the base model yet.
+  
+- Backend and frontend are not deployed separately.
 
-Please fork the repository and create pull requests for improvements.
+## Author
 
-Note: For portfolio and demo purposes, the FastAPI backend is run within the Streamlit application process.
+Beshoy Arnest. GitHub: https://github.com/7BeshoyArnest. LinkedIn: https://www.linkedin.com/in/beshoy-arnest-a3548a23a/
 
-Future Improvements:
 
-Separate backend deployment
-
-Containerized FastAPI service
-
-Authentication & rate limiting
-
-👤 Author
-
-Beshoy Arnest
-
-GitHub: https://github.com/7BeshoyArnest
-
-LinkedIn: https://www.linkedin.com/in/beshoy-arnest-a3548a23a/
+Beshoy Arnest. GitHub: https://github.com/7BeshoyArnest. LinkedIn: https://www.linkedin.com/in/beshoy-arnest-a3548a23a/
